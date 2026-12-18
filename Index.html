@@ -1,0 +1,226 @@
+ <!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10172b">
+<meta name="description" content="Diviértete encontrando palabras en este juego de sopa de letras.">
+<link rel="manifest" href="manifest.json">
+<title>Sopa de Letras</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10172b;color:#f1f5ff;font-family:Arial,sans-serif}
+main{max-width:650px;margin:auto;padding:18px}
+header{text-align:center;padding:15px}
+h1{color:#65e6c4;font-size:34px;margin:5px}
+p{color:#b9c7df}
+section{background:#1b2540;border:1px solid #344362;border-radius:18px;padding:15px;margin:14px 0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#263351;text-align:center;padding:10px;border-radius:12px}
+.stat b{display:block;color:#65e6c4;font-size:22px}
+.controls{display:flex;gap:8px;margin:12px 0}
+button,select{padding:12px;border:0;border-radius:10px;font-size:15px}
+button{background:#65e6c4;color:#102b29;font-weight:bold;cursor:pointer}
+select{background:#263351;color:white;flex:1}
+.board{display:grid;gap:3px;touch-action:none;user-select:none;max-width:520px;margin:auto}
+.cell{aspect-ratio:1;display:flex;justify-content:center;align-items:center;background:#263351;border-radius:5px;font-weight:bold;font-size:clamp(12px,4vw,22px)}
+.cell.active{background:#ffd166;color:#302000}
+.cell.found{background:#237a69;color:white}
+.words{display:flex;flex-wrap:wrap;gap:7px}
+.word{background:#263351;padding:7px 10px;border-radius:20px;font-size:13px}
+.word.done{background:#174d43;text-decoration:line-through;color:#80e6c9}
+#message{text-align:center;color:#ffd166;min-height:25px;font-weight:bold}
+.help{text-align:center;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div style="font-size:36px">🔎</div>
+<h1>Sopa de Letras</h1>
+<p>¡Encuentra todas las palabras ocultas!</p>
+</header>
+<div class="stats">
+<div class="stat">Tiempo<b id="time">00:00</b></div>
+<div class="stat">Encontradas<b id="count">0/8</b></div>
+<div class="stat">Puntos<b id="score">0</b></div>
+</div>
+<div class="controls">
+<select id="level">
+<option value="easy">Fácil</option>
+<option value="medium">Medio</option>
+<option value="hard">Difícil</option>
+</select>
+<button id="restart">Nueva partida</button>
+</div>
+<section>
+<div id="board" class="board"></div>
+<p id="message">¡Empieza a jugar!</p>
+</section>
+<section>
+<h3>Palabras por encontrar</h3>
+<div id="words" class="words"></div>
+</section>
+<p class="help">Desliza el dedo o arrastra el mouse para seleccionar una palabra. También puedes tocar la primera y última letra.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const themes=[
+['PLANETA','ESTRELLA','LUNA','SOL','MARTE','TIERRA','COMETA','GALAXIA'],
+['SELVA','TIGRE','LEON','CEBRA','JIRAFA','PANDA','LOBO','AGUILA'],
+['MUSICA','PIANO','GUITARRA','TAMBOR','FLAUTA','RITMO','BAILE','VIOLIN']
+];
+const settings={
+easy:{n:10,k:8},
+medium:{n:12,k:8},
+hard:{n:15,k:8}
+};
+let grid,words,found,n,first=null,drag=false,moved=false,points=0,started=0,timer,finished=false;
+const rand=n=>Math.floor(Math.random()*n);
+function shuffle(a){
+a=[...a];
+for(let i=a.length-1;i>0;i--){
+let j=rand(i+1);[a[i],a[j]]=[a[j],a[i]];
+}
+return a;
+}
+function newGame(){
+clearInterval(timer);
+let cfg=settings[$('level').value];
+n=cfg.n;
+words=shuffle(themes[rand(themes.length)]).slice(0,cfg.k).sort((a,b)=>b.length-a.length);
+found=new Set();points=0;first=null;finished=false;
+let dirs=[[0,1],[1,0],[1,1],[1,-1]];
+let success=false;
+while(!success){
+grid=Array.from({length:n},()=>Array(n).fill(''));
+success=true;
+for(let w of words){
+let placed=false;
+for(let t=0;t<1000;t++){
+let [dr,dc]=dirs[rand(dirs.length)];
+let r=rand(n),c=rand(n);
+let er=r+dr*(w.length-1),ec=c+dc*(w.length-1);
+if(er>=n||ec<0||ec>=n)continue;
+let ok=true;
+for(let i=0;i<w.length;i++){
+if(grid[r+dr*i][c+dc*i]&&grid[r+dr*i][c+dc*i]!==w[i])ok=false;
+}
+if(ok){
+for(let i=0;i<w.length;i++)grid[r+dr*i][c+dc*i]=w[i];
+placed=true;break;
+}
+}
+if(!placed){success=false;break;}
+}
+}
+for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(!grid[r][c])grid[r][c]='ABCDEFGHIJKLMNOPQRSTUVWXYZ'[rand(26)];
+let board=$('board');
+board.style.gridTemplateColumns=`repeat(${n},1fr)`;
+board.innerHTML='';
+for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+let el=document.createElement('div');
+el.className='cell';
+el.dataset.r=r;el.dataset.c=c;
+el.textContent=grid[r][c];
+board.appendChild(el);
+}
+started=Date.now();clock();timer=setInterval(clock,500);
+$('message').textContent='¡Busca las palabras!';
+update();
+}
+function clock(){
+let s=Math.floor((Date.now()-started)/1000);
+$('time').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+}
+function update(){
+$('count').textContent=found.size+'/'+words.length;
+$('score').textContent=points;
+$('words').innerHTML='';
+words.forEach(w=>{
+let el=document.createElement('span');
+el.className='word'+(found.has(w)?' done':'');
+el.textContent=w;
+$('words').appendChild(el);
+});
+}
+function pos(el){
+return el&&el.classList.contains('cell')?[+el.dataset.r,+el.dataset.c]:null;
+}
+function path(a,b){
+if(!a||!b)return [];
+let dr=b[0]-a[0],dc=b[1]-a[1];
+if(dr!==0&&dc!==0&&Math.abs(dr)!==Math.abs(dc))return [];
+let len=Math.max(Math.abs(dr),Math.abs(dc));
+return Array.from({length:len+1},(_,i)=>[a[0]+Math.sign(dr)*i,a[1]+Math.sign(dc)*i]);
+}
+function clearActive(){
+document.querySelectorAll('.cell.active').forEach(e=>e.classList.remove('active'));
+}
+function highlight(a,b){
+clearActive();
+path(a,b).forEach(([r,c])=>$('board').children[r*n+c].classList.add('active'));
+}
+function check(a,b){
+let p=path(a,b);
+let s=p.map(([r,c])=>grid[r][c]).join('');
+let rev=[...s].reverse().join('');
+let w=words.find(x=>!found.has(x)&&(x===s||x===rev));
+clearActive();
+if(w){
+found.add(w);points+=w.length*10;
+p.forEach(([r,c])=>$('board').children[r*n+c].classList.add('found'));
+$('message').textContent='¡Encontraste '+w+'!';
+update();
+if(found.size===words.length){
+finished=true;clearInterval(timer);
+$('message').textContent='🏆 ¡GANASTE! Puntos: '+points;
+}
+}else if(p.length>1){
+$('message').textContent='Inténtalo de nuevo.';
+}
+first=null;
+}
+const board=$('board');
+board.addEventListener('pointerdown',e=>{
+if(finished)return;
+let p=pos(e.target);
+if(!p)return;
+e.preventDefault();
+if(first){
+if(first[0]===p[0]&&first[1]===p[1]){
+first=null;clearActive();return;
+}
+check(first,p);return;
+}
+first=p;drag=true;moved=false;
+board.setPointerCapture(e.pointerId);
+highlight(p,p);
+});
+board.addEventListener('pointermove',e=>{
+if(!drag||!first)return;
+let p=pos(document.elementFromPoint(e.clientX,e.clientY));
+if(p){
+if(p[0]!==first[0]||p[1]!==first[1])moved=true;
+highlight(first,p);
+}
+});
+board.addEventListener('pointerup',e=>{
+if(!drag)return;
+drag=false;
+let p=pos(document.elementFromPoint(e.clientX,e.clientY));
+if(moved&&p&&first)check(first,p);
+else if(!p){first=null;clearActive();}
+});
+board.addEventListener('pointercancel',()=>{
+drag=false;first=null;clearActive();
+});
+$('restart').onclick=newGame;
+$('level').onchange=newGame;
+newGame();
+if('serviceWorker' in navigator){
+window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
